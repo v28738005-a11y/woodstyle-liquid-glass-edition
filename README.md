@@ -1,30 +1,19 @@
 # WoodStyle — Liquid Glass Edition
 
-A static multi-page website redesign for WoodStyle, featuring a translucent Liquid Glass interface, warm espresso/ivory/champagne palette, and interactive canvas-based 3D wooden product previews.
+GitHub repository for the WoodStyle website redesign.
 
-## Project structure
+The supplied project is a static multi-page website with:
+- A translucent Liquid Glass interface in espresso, ivory, and champagne tones
+- An interactive canvas-based 3D wooden product presentation
+- Product catalog, about, contact, shipping, and legal pages
+- Local JavaScript, CSS, and image assets
 
-The complete website source is in `woodstyle-website-redesign/`:
-- `index.html` — home page with interactive 3D product hero
-- `katalog.html` — product catalog with category filters and 3D previews
-- `ueber-uns.html`, `kontakt.html`, `versand.html` — information pages
-- `impressum.html`, `datenschutz.html` — legal pages
-- `css/style.css` — responsive Liquid Glass visual system
-- `js/main.js` — navigation, catalog filters, scroll effects, and pointer depth
-- `js/wood-3d.js` — interactive canvas-based wooden product scenes
-- `images/` — local product and workshop images
-- `favicon.svg` — site icon
+The original project archive is available in the ChatGPT conversation as `woodstyle-liquid-glass-edition.zip`.
 
 ## Run locally
 
-Open `woodstyle-website-redesign/index.html` in a browser, or upload the whole `woodstyle-website-redesign/` folder to static web hosting.
+After extracting the project archive, open `woodstyle-website-redesign/index.html` in a browser. The site has no build step or external JavaScript/font dependencies.
 
-There is no build step and no external JavaScript or font dependency.
+## Important
 
-## 3D interaction
-
-Drag the wooden models with a mouse or finger to rotate them. Use the arrow keys when a model is focused. Double-click a model (or press Home / 0) to reset its angle. The photo control switches between the 3D model and the original product photograph.
-
-## Notes
-
-The site copy and contact details are retained from the supplied project archive. Image assets are resized for web delivery while retaining their original filenames and aspect ratios.
+The project archive has not yet been committed into this repository.
