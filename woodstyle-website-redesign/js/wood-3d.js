@@ -568,7 +568,13 @@
     function render(now) {
       if (!state.w || !state.h) return;
       var delta = state.last ? Math.min(40, now - state.last) : 16; state.last = now;
-      if (!state.dragging) {
+      if (state.dragging) {
+        // While the pointer is held, move the rendered pose toward the hand
+        // every frame; previously only the target changed, so drag felt inert.
+        state.rot.x += (state.target.x - state.rot.x) * .42;
+        state.rot.y += (state.target.y - state.rot.y) * .42;
+        state.rot.z += (state.target.z - state.rot.z) * .42;
+      } else {
         if (!reduced && state.active) {
           state.target.y += delta * .000085;
           if (isHero) state.target.z = -.2 + Math.sin(now * .00022) * .04;
