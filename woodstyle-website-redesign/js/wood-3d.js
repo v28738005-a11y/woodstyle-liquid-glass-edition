@@ -55,237 +55,174 @@
     });
     ctx.closePath();
   }
+  function insetPolygon(points, amount) {
+    var cx = 0, cy = 0;
+    points.forEach(function (p) { cx += p[0]; cy += p[1]; });
+    cx /= points.length; cy /= points.length;
+    var maxRadius = 0;
+    points.forEach(function (p) { maxRadius = Math.max(maxRadius, Math.hypot(p[0] - cx, p[1] - cy)); });
+    var factor = Math.max(.84, 1 - amount / (maxRadius || 1));
+    return points.map(function (p) { return [cx + (p[0] - cx) * factor, cy + (p[1] - cy) * factor]; });
+  }
   function drawWoodGrain(ctx, pts, state, w, h, z, bounds, opacity) {
     ctx.save();
     projectedPath(ctx, pts, state, w, h, z + .006);
     ctx.clip();
-
-    // Long, gently wandering fibres: deliberately varied so the surface does
-    // not read as a repeated stripe pattern when the model is rotated.
-    var rows = Math.max(28, Math.min(72, Math.floor((bounds.maxY - bounds.minY) * 44)));
+    // Fine, flowing fibres with a little natural irregularity and changing density.
+    var rows = Math.max(28, Math.floor((bounds.maxY - bounds.minY) * 43));
     for (var i = 0; i < rows; i++) {
       var y = bounds.minY + (bounds.maxY - bounds.minY) * (i + .5) / rows;
-      var amp = .004 + ((i * 7) % 11) * .00072;
+      var amp = .0042 + (i % 7) * .00115;
       ctx.beginPath();
       for (var j = 0; j <= 48; j++) {
-        var u = j / 48;
-        var envelope = .35 + Math.sin(Math.PI * u) * .65;
-        var drift = Math.sin(j * .31 + i * 1.19) * amp
-          + Math.sin(j * .105 + i * .67) * amp * 1.35
-          + Math.sin(j * .047 - i * .29) * amp * .72;
-        var yy = y + drift * envelope;
-        var x = bounds.minX + (bounds.maxX - bounds.minX) * u;
+        var t = j / 48;
+        var x = bounds.minX + (bounds.maxX - bounds.minX) * t;
+        var envelope = .72 + Math.sin(t * Math.PI) * .48;
+        var drift = (Math.sin(j * .43 + i * 1.37) * amp + Math.sin(j * .145 + i * .73) * amp * .72) * envelope;
+        var yy = y + drift + Math.sin(j * .075 + i * .21) * amp * .58;
         var q = project([x, yy, z + .008], state, w, h);
         if (!j) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
       }
-      var major = i % 7 === 0;
-      var medium = i % 3 === 0;
-      ctx.strokeStyle = major
-        ? 'rgba(57,34,20,' + (opacity * .34) + ')'
-        : medium
-          ? 'rgba(104,72,45,' + (opacity * .18) + ')'
-          : 'rgba(255,237,211,' + (opacity * .145) + ')';
-      ctx.lineWidth = major ? 1.05 : medium ? .72 : .48;
+      var major = i % 5 === 0;
+      ctx.strokeStyle = major ? 'rgba(57,34,20,' + (opacity * .34) + ')' : 'rgba(255,237,210,' + (opacity * .18) + ')';
+      ctx.lineWidth = major ? 1.08 : .58;
       ctx.stroke();
     }
-
-    // Subtle longitudinal fibres and pores create scale without a heavy
-    // procedural-noise pass or an external texture asset.
-    for (var ray = 0; ray < 7; ray++) {
-      var rx = bounds.minX + (bounds.maxX - bounds.minX) * (.08 + ray * .137);
-      var ry = bounds.minY + (bounds.maxY - bounds.minY) * (.18 + (ray * .173) % .64);
-      ctx.beginPath();
-      for (var rp = 0; rp <= 9; rp++) {
-        var rt = rp / 9;
-        var ryy = ry + (rt - .5) * (bounds.maxY - bounds.minY) * (.035 + (ray % 3) * .009)
-          + Math.sin(rt * 8 + ray * 1.7) * .006;
-        var rq = project([rx + Math.sin(rt * 5 + ray) * .014, ryy, z + .009], state, w, h);
-        if (!rp) ctx.moveTo(rq.x, rq.y); else ctx.lineTo(rq.x, rq.y);
-      }
-      ctx.strokeStyle = 'rgba(74,48,30,' + (opacity * .11) + ')';
-      ctx.lineWidth = .42;
-      ctx.stroke();
-    }
-
-    for (var pore = 0; pore < 30; pore++) {
-      var px = bounds.minX + (bounds.maxX - bounds.minX) * ((pore * .61803398875) % 1);
+    // Tiny pores vary in size and spacing; they remain deterministic while the model rotates.
+    for (var pore = 0; pore < 44; pore++) {
+      var px = bounds.minX + (bounds.maxX - bounds.minX) * ((pore * .61803398875 + .13) % 1);
       var py = bounds.minY + (bounds.maxY - bounds.minY) * ((pore * .38196601125 + .17) % 1);
       var porePoint = project([px, py, z + .012], state, w, h);
       ctx.beginPath();
-      ctx.ellipse(porePoint.x, porePoint.y, .58 + (pore % 4) * .2, .38 + (pore % 2) * .12, -.18, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(58,35,21,' + (opacity * (.105 + (pore % 4) * .02)) + ')';
+      ctx.ellipse(porePoint.x, porePoint.y, .48 + (pore % 4) * .2, .34 + (pore % 3) * .09, -.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(54,32,19,' + (opacity * (.13 + (pore % 4) * .024)) + ')';
       ctx.fill();
     }
-
-    // Knots sit at irregular positions and have compressed, asymmetric rings.
-    var knots = [[.19, .69, .76], [.73, .34, 1], [.47, .16, .48]];
-    for (var n = 0; n < knots.length; n++) {
-      var knotX = bounds.minX + (bounds.maxX - bounds.minX) * knots[n][0];
-      var knotY = bounds.minY + (bounds.maxY - bounds.minY) * knots[n][1];
-      var knot = project([knotX, knotY, z + .014], state, w, h);
-      var knotSize = knots[n][2];
+    // Knots have a dark heart, broken growth rings and tapered grain that flows around them.
+    var knotLayout = [[.15,.28],[.39,.72],[.64,.36],[.86,.78]];
+    for (var n = 0; n < knotLayout.length; n++) {
+      var kx = bounds.minX + (bounds.maxX - bounds.minX) * knotLayout[n][0];
+      var ky = bounds.minY + (bounds.maxY - bounds.minY) * knotLayout[n][1];
+      var knot = project([kx, ky, z + .013], state, w, h);
       for (var ring = 0; ring < 4; ring++) {
         ctx.beginPath();
-        ctx.ellipse(
-          knot.x, knot.y,
-          (2.5 + n * 1.1 + ring * 2.15) * knotSize,
-          (1.05 + ring * .62) * knotSize,
-          -.16 + n * .07, 0, Math.PI * 2
-        );
-        ctx.strokeStyle = ring === 1
-          ? 'rgba(71,40,23,' + (opacity * .28) + ')'
-          : 'rgba(255,225,184,' + (opacity * .135) + ')';
+        ctx.ellipse(knot.x, knot.y, 3.2 + n * 1.25 + ring * 2.05, 1.05 + ring * .62, -.2 + n * .035, .12, Math.PI * 1.94);
+        ctx.strokeStyle = ring === 1 ? 'rgba(76,42,23,' + (opacity * .27) + ')' : 'rgba(255,226,187,' + (opacity * .14) + ')';
         ctx.lineWidth = .58;
         ctx.stroke();
       }
       ctx.beginPath();
-      ctx.ellipse(knot.x, knot.y, 1.15 * knotSize, .62 * knotSize, -.16, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(62,36,22,' + (opacity * .2) + ')';
+      ctx.ellipse(knot.x, knot.y, 1.15 + (n % 2) * .35, .58, -.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(47,27,17,' + (opacity * .3) + ')';
       ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(knot.x - 15, knot.y + 1.2);
+      ctx.quadraticCurveTo(knot.x - 4, knot.y - 2.7, knot.x + 2, knot.y - 1.1);
+      ctx.quadraticCurveTo(knot.x + 10, knot.y + .2, knot.x + 17, knot.y - 1.5);
+      ctx.strokeStyle = 'rgba(69,39,22,' + (opacity * .14) + ')';
+      ctx.lineWidth = .6;
+      ctx.stroke();
     }
-
-    // A few very fine sanding and handling marks; sparse enough to stay tactile.
-    for (var scratch = 0; scratch < 8; scratch++) {
-      var sx = bounds.minX + (bounds.maxX - bounds.minX) * (.12 + (scratch * .137) % .76);
-      var sy = bounds.minY + (bounds.maxY - bounds.minY) * (.12 + (scratch * .271 + .09) % .72);
-      var length = (bounds.maxX - bounds.minX) * (.018 + (scratch % 3) * .009);
-      var p1 = project([sx, sy, z + .015], state, w, h);
-      var p2 = project([sx + length * .5, sy + .0015, z + .015], state, w, h);
-      var p3 = project([sx + length, sy - .001, z + .015], state, w, h);
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.quadraticCurveTo(p2.x, p2.y, p3.x, p3.y);
-      ctx.strokeStyle = 'rgba(70,43,26,' + (opacity * .13) + ')';
-      ctx.lineWidth = .42; ctx.stroke();
+    // A few restrained sanding marks catch the light without making the surface look scratched.
+    for (var mark = 0; mark < 12; mark++) {
+      var mx = bounds.minX + (bounds.maxX - bounds.minX) * ((mark * .271828 + .08) % 1);
+      var my = bounds.minY + (bounds.maxY - bounds.minY) * ((mark * .414214 + .23) % 1);
+      var m1 = project([mx, my, z + .014], state, w, h);
+      var m2 = project([mx + (bounds.maxX - bounds.minX) * (.018 + (mark % 3) * .006), my + .008 * (mark % 2 ? 1 : -1), z + .014], state, w, h);
+      ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.lineTo(m2.x, m2.y);
+      ctx.strokeStyle = mark % 2 ? 'rgba(255,236,205,' + (opacity * .2) + ')' : 'rgba(58,35,21,' + (opacity * .1) + ')';
+      ctx.lineWidth = .55; ctx.stroke();
     }
     ctx.restore();
   }
-
-  function scalePoints(points, factor) {
-    var cx = 0, cy = 0;
-    points.forEach(function (p) { cx += p[0]; cy += p[1]; });
-    cx /= points.length || 1; cy /= points.length || 1;
-    return points.map(function (p) {
-      return [cx + (p[0] - cx) * factor, cy + (p[1] - cy) * factor];
-    });
-  }
-
   function drawExtruded(ctx, points, zTop, zBottom, state, w, h, palette, texture) {
-    var thickness = Math.max(.01, zTop - zBottom);
-    var bevelHeight = Math.min(.052, thickness * .24);
-    var shoulderZ = zTop - bevelHeight;
-    var topPoints = scalePoints(points, .966);
-    var wallFaces = [];
-
-    // Vertical side walls stop below the top face, leaving room for a real
-    // chamfer instead of the old single dark outline.
+    var sides = [], xs = points.map(function (p) { return p[0]; }), ys = points.map(function (p) { return p[1]; });
+    var cx = points.reduce(function (sum, p) { return sum + p[0]; }, 0) / points.length;
+    var cy = points.reduce(function (sum, p) { return sum + p[1]; }, 0) / points.length;
     for (var i = 0; i < points.length; i++) {
       var a = points[i], b = points[(i + 1) % points.length];
-      var pa = project([a[0], a[1], shoulderZ], state, w, h);
-      var pb = project([b[0], b[1], shoulderZ], state, w, h);
+      var pa = project([a[0], a[1], zTop], state, w, h);
+      var pb = project([b[0], b[1], zTop], state, w, h);
       var qb = project([b[0], b[1], zBottom], state, w, h);
       var qa = project([a[0], a[1], zBottom], state, w, h);
-      var dx = b[0] - a[0], dy = b[1] - a[1], nl = Math.sqrt(dx * dx + dy * dy) || 1;
-      var nx = dy / nl, ny = -dx / nl;
+      var dx = b[0] - a[0], dy = b[1] - a[1];
+      var nx = dy, ny = -dx, nl = Math.sqrt(nx * nx + ny * ny) || 1;
+      nx /= nl; ny /= nl;
       var light = Math.max(0, nx * -.48 + ny * .58 + .36);
-      wallFaces.push({
-        z: (pa.z + pb.z + qb.z + qa.z) / 4,
-        pts: [pa, pb, qb, qa],
-        a: a, b: b,
-        shade: .38 + light * .52
-      });
+      var shade = .42 + light * .48;
+      sides.push({ z: (pa.z + pb.z + qb.z + qa.z) / 4, pts: [pa, pb, qb, qa], shade: shade, a: a, b: b });
     }
-    wallFaces.sort(function (a, b) { return a.z - b.z; });
-    wallFaces.forEach(function (face) {
-      ctx.save();
+    sides.sort(function (a, b) { return a.z - b.z; });
+    sides.forEach(function (face) {
       ctx.beginPath();
       face.pts.forEach(function (p, k) { if (!k) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
       ctx.closePath();
-      ctx.fillStyle = shadeColor(palette.edge, face.shade);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(44,25,15,.24)';
-      ctx.lineWidth = .58;
-      ctx.stroke();
-      ctx.clip();
-
-      // Two fine strata lines on the exposed edge suggest the laminated
-      // end-grain and the softened sanding transition.
-      for (var layer = 0; layer < 2; layer++) {
-        var layerZ = zBottom + thickness * (layer === 0 ? .31 : .67);
-        var la = project([face.a[0], face.a[1], layerZ], state, w, h);
-        var lb = project([face.b[0], face.b[1], layerZ], state, w, h);
-        ctx.beginPath(); ctx.moveTo(la.x, la.y); ctx.lineTo(lb.x, lb.y);
-        ctx.strokeStyle = layer === 0 ? 'rgba(235,204,160,.17)' : 'rgba(37,22,14,.22)';
-        ctx.lineWidth = layer === 0 ? .72 : .55;
-        ctx.stroke();
+      var sideGrad = ctx.createLinearGradient(face.pts[0].x, face.pts[0].y, face.pts[3].x, face.pts[3].y);
+      sideGrad.addColorStop(0, shadeColor(palette.light || palette.top, face.shade * .82));
+      sideGrad.addColorStop(.48, shadeColor(palette.edge, face.shade * .88));
+      sideGrad.addColorStop(1, shadeColor(palette.deep || palette.edge, face.shade * .72));
+      ctx.fillStyle = sideGrad; ctx.fill();
+      ctx.strokeStyle = 'rgba(42,24,14,.24)'; ctx.lineWidth = .58; ctx.stroke();
+      // Two hairline strata reveal the solid thickness of the wood from the side.
+      var edgeLength = Math.hypot(face.pts[1].x - face.pts[0].x, face.pts[1].y - face.pts[0].y);
+      if (edgeLength > 5) {
+        [.31,.72].forEach(function (fraction, layer) {
+          var z = zTop + (zBottom - zTop) * fraction;
+          var ea = project([face.a[0], face.a[1], z], state, w, h);
+          var eb = project([face.b[0], face.b[1], z], state, w, h);
+          ctx.beginPath(); ctx.moveTo(ea.x, ea.y); ctx.lineTo(eb.x, eb.y);
+          ctx.strokeStyle = layer ? 'rgba(32,19,12,.22)' : 'rgba(255,222,181,.24)';
+          ctx.lineWidth = .55; ctx.stroke();
+        });
       }
-      ctx.restore();
     });
 
-    // Chamfer ring between the upright edge and the inset top plane.
-    var bevelFaces = [];
-    for (var j = 0; j < points.length; j++) {
-      var oa = points[j], ob = points[(j + 1) % points.length];
-      var ia = topPoints[j], ib = topPoints[(j + 1) % topPoints.length];
-      var bpa = project([oa[0], oa[1], shoulderZ], state, w, h);
-      var bpb = project([ob[0], ob[1], shoulderZ], state, w, h);
-      var bqb = project([ib[0], ib[1], zTop], state, w, h);
-      var bqa = project([ia[0], ia[1], zTop], state, w, h);
-      var bdx = ob[0] - oa[0], bdy = ob[1] - oa[1], bl = Math.sqrt(bdx * bdx + bdy * bdy) || 1;
-      var bn = Math.max(0, (bdy / bl) * -.45 + (-bdx / bl) * .38 + .42);
-      bevelFaces.push({ z: (bpa.z + bpb.z + bqb.z + bqa.z) / 4, pts: [bpa, bpb, bqb, bqa], light: bn });
-    }
-    bevelFaces.sort(function (a, b) { return a.z - b.z; });
-    bevelFaces.forEach(function (face) {
-      ctx.beginPath();
-      face.pts.forEach(function (p, k) { if (!k) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
-      ctx.closePath();
-      var bevel = ctx.createLinearGradient(face.pts[0].x, face.pts[0].y, face.pts[3].x, face.pts[3].y);
-      bevel.addColorStop(0, shadeColor(palette.light, .72 + face.light * .17));
-      bevel.addColorStop(.58, shadeColor(palette.top, .92 + face.light * .1));
-      bevel.addColorStop(1, shadeColor(palette.deep, .96));
-      ctx.fillStyle = bevel; ctx.fill();
-      ctx.strokeStyle = 'rgba(255,233,202,.28)';
-      ctx.lineWidth = .5; ctx.stroke();
-    });
-
-    // Top surface: a restrained warm studio gradient, grain, and a polished lip.
+    // A small raised inner face and a sloped perimeter create a visible hand-finished chamfer.
+    var maxDimension = Math.max(boundsMax(xs) - boundsMin(xs), boundsMax(ys) - boundsMin(ys));
+    var bevel = Math.max(.012, Math.min(.04, maxDimension * .024));
+    var inset = insetPolygon(points, bevel * 1.45);
+    var outerTop = points.map(function (p) { return project([p[0], p[1], zTop], state, w, h); });
+    var innerTop = inset.map(function (p) { return project([p[0], p[1], zTop + bevel], state, w, h); });
     ctx.save();
-    projectedPath(ctx, topPoints, state, w, h, zTop);
-    var cx = 0, cy = 0;
-    points.forEach(function (p) { cx += p[0]; cy += p[1]; });
-    cx /= points.length || 1; cy /= points.length || 1;
-    var center = project([cx, cy, zTop], state, w, h);
-    var grad = ctx.createRadialGradient(center.x - w * .055, center.y - h * .08, 3, center.x, center.y, Math.max(w, h) * .68);
-    grad.addColorStop(0, palette.light);
-    grad.addColorStop(.54, palette.top);
-    grad.addColorStop(1, palette.deep);
-    ctx.fillStyle = grad; ctx.fill();
-    ctx.strokeStyle = 'rgba(54,32,19,.17)';
-    ctx.lineWidth = .72; ctx.stroke();
+    for (var ring = 0; ring < points.length; ring++) {
+      var next = (ring + 1) % points.length;
+      var oa = outerTop[ring], ob = outerTop[next], ib = innerTop[next], ia = innerTop[ring];
+      ctx.beginPath(); ctx.moveTo(oa.x, oa.y); ctx.lineTo(ob.x, ob.y); ctx.lineTo(ib.x, ib.y); ctx.lineTo(ia.x, ia.y); ctx.closePath();
+      var bevelGrad = ctx.createLinearGradient((oa.x + ob.x) * .5, (oa.y + ob.y) * .5, (ia.x + ib.x) * .5, (ia.y + ib.y) * .5);
+      bevelGrad.addColorStop(0, 'rgba(255,236,205,.72)');
+      bevelGrad.addColorStop(.36, shadeColor(palette.light || palette.top, .88));
+      bevelGrad.addColorStop(1, shadeColor(palette.top, .94));
+      ctx.fillStyle = bevelGrad; ctx.fill();
+    }
+    ctx.beginPath();
+    outerTop.forEach(function (p, i) { if (!i) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.closePath(); ctx.strokeStyle = 'rgba(255,239,213,.58)'; ctx.lineWidth = .9; ctx.stroke();
 
+    projectedPath(ctx, inset, state, w, h, zTop + bevel);
+    var center = project([cx, cy, zTop + bevel], state, w, h);
+    var grad = ctx.createRadialGradient(center.x - w * .055, center.y - h * .075, 3, center.x, center.y, Math.max(w, h) * .68);
+    grad.addColorStop(0, palette.light); grad.addColorStop(.56, palette.top); grad.addColorStop(1, palette.deep);
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.strokeStyle = 'rgba(77,47,28,.26)'; ctx.lineWidth = .7; ctx.stroke();
+    // A faint satin reflection follows the lit side of the grain.
+    ctx.save();
+    projectedPath(ctx, inset, state, w, h, zTop + bevel); ctx.clip();
+    var sheen = ctx.createLinearGradient(center.x - w * .32, center.y - h * .28, center.x + w * .36, center.y + h * .34);
+    sheen.addColorStop(0, 'rgba(255,248,232,0)');
+    sheen.addColorStop(.42, 'rgba(255,246,225,.105)');
+    sheen.addColorStop(.72, 'rgba(255,239,211,.035)');
+    sheen.addColorStop(1, 'rgba(255,248,232,0)');
+    ctx.fillStyle = sheen; ctx.fillRect(0, 0, w, h);
+    ctx.restore();
     if (texture !== false) {
-      var xs = points.map(function (p) { return p[0]; });
-      var ys = points.map(function (p) { return p[1]; });
-      drawWoodGrain(ctx, topPoints, state, w, h, zTop, {
-        minX: Math.min.apply(null, xs),
-        maxX: Math.max.apply(null, xs),
-        minY: Math.min.apply(null, ys),
-        maxY: Math.max.apply(null, ys)
+      drawWoodGrain(ctx, inset, state, w, h, zTop + bevel, {
+        minX: boundsMin(xs), maxX: boundsMax(xs), minY: boundsMin(ys), maxY: boundsMax(ys)
       }, palette.grain || .7);
     }
-
-    projectedPath(ctx, topPoints, state, w, h, zTop + .004);
-    ctx.shadowColor = 'rgba(255,233,199,.24)';
-    ctx.shadowBlur = 3;
-    ctx.strokeStyle = 'rgba(255,239,217,.5)';
-    ctx.lineWidth = 1.05;
-    ctx.stroke();
-    ctx.shadowColor = 'transparent';
-    projectedPath(ctx, points, state, w, h, shoulderZ);
-    ctx.strokeStyle = 'rgba(48,28,17,.2)';
-    ctx.lineWidth = .62;
-    ctx.stroke();
     ctx.restore();
   }
+  function boundsMin(values) { return Math.min.apply(null, values); }
+  function boundsMax(values) { return Math.max.apply(null, values); }
   function shadeColor(hex, factor) {
     var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
     r = Math.max(0, Math.min(255, Math.round(r * factor)));
@@ -295,36 +232,19 @@
   }
   function line3(ctx, points, state, w, h, color, width) {
     var projected = points.map(function (p) { return project(p, state, w, h); });
-    function trace(dx, dy) {
+    var lineWidth = width || 1;
+    function pass(dx, dy, stroke, weight) {
+      ctx.save(); ctx.translate(dx, dy);
       ctx.beginPath();
-      projected.forEach(function (p, i) {
-        if (!i) ctx.moveTo(p.x + dx, p.y + dy);
-        else ctx.lineTo(p.x + dx, p.y + dy);
-      });
+      projected.forEach(function (p, i) { if (!i) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+      ctx.strokeStyle = stroke; ctx.lineWidth = weight; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.restore();
     }
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    trace(0, 0);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width || 1;
-    ctx.shadowColor = 'rgba(39,22,13,.38)';
-    ctx.shadowBlur = Math.min(2.1, (width || 1) * 1.35);
-    ctx.shadowOffsetX = .35;
-    ctx.shadowOffsetY = .9;
-    ctx.stroke();
-
-    // A hairline of warm reflected light sits just above the dark groove.
-    ctx.shadowColor = 'transparent';
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-    trace(-.38, -.62);
-    ctx.strokeStyle = 'rgba(255,232,198,.31)';
-    ctx.lineWidth = Math.max(.32, (width || 1) * .46);
-    ctx.stroke();
-    ctx.restore();
+    // Burn marks receive a warm raised rim and a soft lower shadow, like a shallow groove.
+    pass(.65, .9, 'rgba(34,20,12,.25)', lineWidth + .32);
+    pass(-.38, -.62, 'rgba(255,229,195,.34)', Math.max(.34, lineWidth * .72));
+    pass(0, 0, color, lineWidth);
   }
-
   function ellipseOnPlane(ctx, cx, cy, rx, ry, z, state, w, h, stroke, width, fill) {
     var pts = ellipsePoints(cx, cy, rx, ry, 56);
     var pp = pts.map(function (p) { return project([p[0], p[1], z], state, w, h); });
@@ -372,7 +292,15 @@
     ctx.beginPath(); ctx.moveTo(root.x, root.y);
     ctx.quadraticCurveTo(upper.x, upper.y, tip.x, tip.y);
     ctx.quadraticCurveTo(lower.x, lower.y, root.x, root.y);
-    ctx.closePath(); ctx.fillStyle = 'rgba(79,48,29,.10)'; ctx.fill();
+    ctx.closePath();
+    var leafGrad = ctx.createLinearGradient(root.x, root.y, tip.x, tip.y);
+    leafGrad.addColorStop(0, 'rgba(57,33,20,.16)');
+    leafGrad.addColorStop(.55, 'rgba(104,67,39,.08)');
+    leafGrad.addColorStop(1, 'rgba(43,26,17,.2)');
+    ctx.shadowColor = 'rgba(35,20,12,.28)'; ctx.shadowBlur = 1.7;
+    ctx.fillStyle = leafGrad; ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.strokeStyle = 'rgba(255,228,194,.36)';
+    ctx.lineWidth = 1.45; ctx.lineJoin = 'round'; ctx.stroke();
     ctx.strokeStyle = tone; ctx.lineWidth = .82; ctx.lineJoin = 'round'; ctx.stroke();
     ctx.restore();
     line3(ctx, [[x, y, z + .004], [x + side * size * .92, y + size * .49, z + .004]], state, w, h, tone, .62);
