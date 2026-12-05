@@ -1,1 +1,0 @@
-One-time trigger for importing the WoodStyle source archive via GitHub Actions.
